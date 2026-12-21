@@ -24,6 +24,7 @@ interface ProductFormState {
   name: string;
   description: string;
   price: string;
+  wholesalePrice: string;
   categoryId: string;
   typeId: string;
   brandId: string;
@@ -39,6 +40,8 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
   const [page, setPage] = useState(0);
   const [queryInput, setQueryInput] = useState('');
   const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [brandFilter, setBrandFilter] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -50,11 +53,25 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
 
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [stockBusyId, setStockBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const brandNameById = useMemo(() => new Map(brands.map((b) => [b.id, b.name])), [brands]);
   const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const typeNameById = useMemo(() => new Map(types.map((t) => [t.id, t.name])), [types]);
+  const orderedTypes = useMemo(() => {
+    const categoryOrder = new Map(categories.map((c, index) => [c.id, index]));
+    return [...types].sort((a, b) => {
+      const orderA = categoryOrder.get(a.category_id) ?? Number.MAX_SAFE_INTEGER;
+      const orderB = categoryOrder.get(b.category_id) ?? Number.MAX_SAFE_INTEGER;
+      return orderA - orderB || a.name.localeCompare(b.name, 'es');
+    });
+  }, [categories, types]);
+  const orderedBrands = useMemo(
+    () => [...brands].sort((a, b) => a.name.localeCompare(b.name, 'es')),
+    [brands]
+  );
+  const hasFilters = Boolean(query || typeFilter || brandFilter);
 
   // Búsqueda con un pequeño retardo para no consultar en cada tecla.
   useEffect(() => {
@@ -80,6 +97,12 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
     if (safeQuery) {
       request = request.or(`name.ilike.%${safeQuery}%,description.ilike.%${safeQuery}%`);
     }
+    if (typeFilter) {
+      request = request.eq('type_id', typeFilter);
+    }
+    if (brandFilter) {
+      request = request.eq('brand_id', brandFilter);
+    }
 
     const { data, error: loadError, count } = await request;
     if (loadError) {
@@ -91,7 +114,7 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
       setTotal(count ?? 0);
     }
     setLoading(false);
-  }, [page, query]);
+  }, [page, query, typeFilter, brandFilter]);
 
   useEffect(() => {
     void loadProducts();
@@ -105,6 +128,14 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
     setForm((prev) => (prev ? { ...prev, ...patch } : prev));
   }
 
+  function clearFilters() {
+    setQueryInput('');
+    setQuery('');
+    setTypeFilter('');
+    setBrandFilter('');
+    setPage(0);
+  }
+
   function openCreate() {
     const firstCategory = categories[0];
     const firstType = types.find((t) => t.category_id === firstCategory?.id) ?? types[0];
@@ -113,6 +144,7 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
       name: '',
       description: '',
       price: '',
+      wholesalePrice: '',
       categoryId: firstCategory?.id ?? '',
       typeId: firstType?.id ?? '',
       brandId: brands[0]?.id ?? '',
@@ -131,6 +163,10 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
       name: product.name,
       description: product.description ?? '',
       price: String(product.price),
+      wholesalePrice:
+        product.wholesale_price === null || product.wholesale_price === undefined
+          ? ''
+          : String(product.wholesale_price),
       categoryId: product.category_id,
       typeId: product.type_id,
       brandId: product.brand_id,
@@ -199,6 +235,8 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
 
     const name = form.name.trim();
     const price = Number(form.price);
+    const wholesaleRaw = form.wholesalePrice.trim();
+    const wholesalePrice = wholesaleRaw === '' ? null : Number(wholesaleRaw);
     if (!name) {
       setFormError('Escribe el nombre del dulce.');
       return;
@@ -208,7 +246,11 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
       return;
     }
     if (!Number.isFinite(price) || price < 0) {
-      setFormError('El precio debe ser un número mayor o igual a 0.');
+      setFormError('El precio horizontal debe ser un número mayor o igual a 0.');
+      return;
+    }
+    if (wholesalePrice !== null && (!Number.isFinite(wholesalePrice) || wholesalePrice < 0)) {
+      setFormError('El precio mayorista debe ser un número mayor o igual a 0.');
       return;
     }
 
@@ -216,6 +258,7 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
       name,
       description: form.description.trim(),
       price,
+      wholesale_price: wholesalePrice,
       category_id: form.categoryId,
       type_id: form.typeId,
       brand_id: form.brandId,
@@ -238,6 +281,25 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
     }
     setForm(null);
     setReloadKey((key) => key + 1);
+  }
+
+  async function toggleStock(product: Product) {
+    if (!supabase || stockBusyId) return;
+    const nextInStock = !product.in_stock;
+    setStockBusyId(product.id);
+    setActionError(null);
+    const { error: updateError } = await supabase
+      .from('products')
+      .update({ in_stock: nextInStock })
+      .eq('id', product.id);
+    setStockBusyId(null);
+    if (updateError) {
+      setActionError(friendlyError(updateError));
+      return;
+    }
+    setProducts((prev) =>
+      prev.map((item) => (item.id === product.id ? { ...item, in_stock: nextInStock } : item))
+    );
   }
 
   async function handleDelete() {
@@ -285,6 +347,50 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
         </div>
       </div>
 
+      <div className="filter-bar">
+        <label className="filter-field">
+          <span>Tipo de dulce</span>
+          <select
+            value={typeFilter}
+            onChange={(event) => {
+              setTypeFilter(event.target.value);
+              setPage(0);
+            }}
+            aria-label="Filtrar por tipo de dulce"
+          >
+            <option value="">Todos los tipos</option>
+            {orderedTypes.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="filter-field">
+          <span>Marca</span>
+          <select
+            value={brandFilter}
+            onChange={(event) => {
+              setBrandFilter(event.target.value);
+              setPage(0);
+            }}
+            aria-label="Filtrar por marca"
+          >
+            <option value="">Todas las marcas</option>
+            {orderedBrands.map((brand) => (
+              <option key={brand.id} value={brand.id}>
+                {brand.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {hasFilters && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
+            Limpiar filtros
+          </button>
+        )}
+      </div>
+
       {!canCreate && (
         <div className="alert alert-info">
           Antes de crear dulces necesitas al menos una categoría, un tipo de dulce y una marca. Créalos en
@@ -298,10 +404,10 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
         <Spinner label="Cargando dulces..." />
       ) : products.length === 0 ? (
         <EmptyState
-          title={query ? 'No hay dulces que coincidan con la búsqueda' : 'Aún no hay dulces'}
+          title={hasFilters ? 'No hay dulces que coincidan con los filtros' : 'Aún no hay dulces'}
           subtitle={
-            query
-              ? 'Prueba con otro término o limpia la búsqueda.'
+            hasFilters
+              ? 'Prueba con otro término o limpia los filtros.'
               : 'Crea tu primer dulce con el botón «Nuevo dulce».'
           }
         />
@@ -313,7 +419,8 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
                 <th>Dulce</th>
                 <th>Marca</th>
                 <th>Categoría / Tipo</th>
-                <th>Precio</th>
+                <th>Precio horizontal</th>
+                <th>Precio mayorista</th>
                 <th>Estado</th>
                 <th>Orden</th>
                 <th className="col-actions">Acciones</th>
@@ -353,12 +460,36 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
                       <div className="muted small">{typeNameById.get(product.type_id) ?? '—'}</div>
                     </td>
                     <td className="nowrap">S/ {Number(product.price).toFixed(2)}</td>
+                    <td className="nowrap">
+                      {product.wholesale_price === null || product.wholesale_price === undefined
+                        ? '—'
+                        : `S/ ${Number(product.wholesale_price).toFixed(2)}`}
+                    </td>
                     <td>
-                      {product.in_stock ? (
-                        <span className="pill pill-ok">Disponible</span>
-                      ) : (
-                        <span className="pill pill-off">Agotado</span>
-                      )}
+                      <div className="stock-cell">
+                        {product.in_stock ? (
+                          <span className="pill pill-ok">Disponible</span>
+                        ) : (
+                          <span className="pill pill-off">Agotado</span>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => void toggleStock(product)}
+                          disabled={stockBusyId !== null}
+                          aria-label={
+                            product.in_stock
+                              ? `Desactivar stock de ${product.name}`
+                              : `Activar stock de ${product.name}`
+                          }
+                        >
+                          {stockBusyId === product.id
+                            ? 'Actualizando...'
+                            : product.in_stock
+                              ? 'Desactivar stock'
+                              : 'Activar stock'}
+                        </button>
+                      </div>
                     </td>
                     <td>{product.sort_order}</td>
                     <td className="col-actions">
@@ -471,7 +602,7 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
             </label>
 
             <label className="field">
-              <span>Precio (S/) *</span>
+              <span>Precio horizontal (S/) *</span>
               <input
                 type="number"
                 inputMode="decimal"
@@ -482,6 +613,22 @@ export function ProductsPanel({ categories, types, brands }: ProductsPanelProps)
                 required
                 placeholder="4.50"
               />
+            </label>
+
+            <label className="field">
+              <span>Precio mayorista (S/)</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={form.wholesalePrice}
+                onChange={(event) => updateForm({ wholesalePrice: event.target.value })}
+                placeholder="3.50"
+              />
+              <small className="hint field-hint">
+                Opcional. En la app solo se muestra cuando el usuario pulsa «Ver precio mayorista».
+              </small>
             </label>
 
             <label className="field">

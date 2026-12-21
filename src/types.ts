@@ -45,7 +45,10 @@ export interface Product {
   id: string;
   name: string;
   description: string;
+  /** Precio horizontal (venta al público). Se guarda en la columna `price`. */
   price: number;
+  /** Precio mayorista opcional. La app solo lo muestra si el usuario lo pide. */
+  wholesale_price: number | null;
   category_id: string;
   type_id: string;
   brand_id: string;

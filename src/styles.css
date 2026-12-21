@@ -196,6 +196,10 @@ pre code {
   padding-left: 2px;
 }
 
+.field .field-hint {
+  font-weight: 400;
+}
+
 .field input:not([type='color']):not([type='checkbox']):not([type='file']),
 .field select,
 .field textarea {
@@ -748,6 +752,55 @@ pre code {
   border-color: var(--orange);
   background: #fff;
   box-shadow: 0 0 0 3px rgba(243, 107, 46, 0.14);
+}
+
+.filter-bar {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-width: 190px;
+  max-width: 280px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.filter-field > span {
+  padding-left: 2px;
+}
+
+.filter-field select {
+  width: 100%;
+  border: 1px solid var(--border);
+  background: #faf9f6;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.filter-field select:focus {
+  border-color: var(--orange);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(243, 107, 46, 0.14);
+}
+
+.stock-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 /* ---------- Tabla de dulces ---------- */

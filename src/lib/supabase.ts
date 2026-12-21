@@ -67,5 +67,8 @@ export function friendlyError(error: unknown): string {
   if (/invalid login credentials/i.test(raw)) {
     return 'Correo o contraseña incorrectos.';
   }
+  if (/wholesale_price/i.test(raw) && /schema cache|does not exist/i.test(raw)) {
+    return 'Falta aplicar la migración de Supabase que agrega la columna wholesale_price. Ejecuta supabase/migrations/20261221_add_wholesale_price.sql en el SQL Editor.';
+  }
   return raw;
 }
