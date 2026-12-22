@@ -60,11 +60,6 @@ export function Login() {
         <button className="btn btn-primary btn-block" type="submit" disabled={busy}>
           {busy ? 'Ingresando...' : 'Ingresar'}
         </button>
-
-        <p className="hint">
-          El usuario se crea desde Supabase → Authentication → Users. También puedes desactivar el
-          registro público de nuevos usuarios.
-        </p>
       </form>
     </div>
   );
