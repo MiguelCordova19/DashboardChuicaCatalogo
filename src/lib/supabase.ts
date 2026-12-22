@@ -17,6 +17,7 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
 
 export const PRODUCT_BUCKET = 'product-images';
 export const BRAND_BUCKET = 'brand-logos';
+export const BANNER_BUCKET = 'banner-images';
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
@@ -69,6 +70,9 @@ export function friendlyError(error: unknown): string {
   }
   if (/wholesale_price/i.test(raw) && /schema cache|does not exist/i.test(raw)) {
     return 'Falta aplicar la migración de Supabase que agrega la columna wholesale_price. Ejecuta supabase/migrations/20261221_add_wholesale_price.sql en el SQL Editor.';
+  }
+  if (/banner_type|image_url/i.test(raw) && /schema cache|does not exist/i.test(raw)) {
+    return 'Falta aplicar la migración de Supabase para los banners de imagen. Vuelve a ejecutar supabase/schema.sql en el SQL Editor.';
   }
   return raw;
 }

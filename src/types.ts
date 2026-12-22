@@ -30,13 +30,17 @@ export interface Brand {
   sort_order: number;
 }
 
+export type BannerType = 'text' | 'image';
+
 export interface Banner {
   id: string;
+  banner_type: BannerType;
   tag: string;
   title: string;
   subtitle: string;
   start_color: string;
   end_color: string;
+  image_url: string | null;
   sort_order: number;
   is_active: boolean;
 }
